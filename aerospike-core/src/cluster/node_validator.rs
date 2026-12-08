@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use std::net::ToSocketAddrs;
 use std::str;
 use std::vec::Vec;
 
@@ -60,6 +59,7 @@ impl NodeValidator {
 
     pub async fn validate_node(&mut self, cluster: &Cluster, host: &Host) -> Result<()> {
         self.resolve_aliases(host)
+            .await
             .chain_err(|| "Failed to resolve host aliases")?;
 
         let mut last_err = None;
@@ -82,9 +82,9 @@ impl NodeValidator {
         self.aliases.clone()
     }
 
-    fn resolve_aliases(&mut self, host: &Host) -> Result<()> {
-        self.aliases = (host.name.as_ref(), host.port)
-            .to_socket_addrs()?
+    async fn resolve_aliases(&mut self, host: &Host) -> Result<()> {
+        self.aliases = aerospike_rt::net::lookup_host((host.name.as_str(), host.port))
+            .await?
             .map(|addr| Host::new(&addr.ip().to_string(), addr.port()))
             .collect();
         debug!("Resolved aliases for host {}: {:?}", host, self.aliases);

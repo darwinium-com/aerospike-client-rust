@@ -33,11 +33,11 @@ pub struct SingleCommand<'a> {
     replica: crate::policy::Replica,
 }
 
-pub async fn try_with_timeout<O, F: futures::Future<Output = Result<O>>> (deadline: Option<Instant>, future: F) -> Result<O> {
+pub async fn try_with_timeout<O, F: futures::Future<Output = Result<O>>> (deadline: Option<Instant>, future: F, timeout_error_msg: &str) -> Result<O> {
     if let Some(deadline) = deadline {
         aerospike_rt::timeout_at(deadline, future).await.unwrap_or_else(
             move |_|{
-                Err(ErrorKind::Connection("Timeout".to_string()).into())
+                Err(ErrorKind::Connection(timeout_error_msg.to_string()).into())
         })
     } else {
         future.await
@@ -124,7 +124,7 @@ impl<'a> SingleCommand<'a> {
                 Err(_) => continue, // Node is currently inactive. Retry.
             };
 
-            let mut conn = match try_with_timeout(deadline, node.get_connection()).await {
+            let mut conn = match try_with_timeout(deadline, node.get_connection(), "Timeout - get connection").await {
                 Ok(conn) => conn,
                 Err(err) => {
                     warn!("Node {}: {}", node, err);
@@ -135,12 +135,12 @@ impl<'a> SingleCommand<'a> {
             cmd.prepare_buffer(&mut conn)
                 .chain_err(|| "Failed to prepare send buffer")?;
 
-            try_with_timeout(deadline, cmd.write_timeout(&mut conn, policy.timeout()))
+            try_with_timeout(deadline, cmd.write_timeout(&mut conn, policy.timeout()), "Timeout - set timeout")
                 .await
                 .chain_err(|| "Failed to set timeout for send buffer")?;
 
             // Send command.
-            if let Err(err) = try_with_timeout(deadline, cmd.write_buffer(&mut conn)).await {
+            if let Err(err) = try_with_timeout(deadline, cmd.write_buffer(&mut conn), "Timeout - send request").await {
                 // IO errors are considered temporary anomalies. Retry.
                 // Close socket to flush out possible garbage. Do not put back in pool.
                 conn.invalidate();
@@ -149,7 +149,7 @@ impl<'a> SingleCommand<'a> {
             }
 
             // Parse results.
-            if let Err(err) = try_with_timeout(deadline, cmd.parse_result(&mut conn)).await {
+            if let Err(err) = try_with_timeout(deadline, cmd.parse_result(&mut conn), "Timeout - parse response").await {
                 // close the connection
                 // cancelling/closing the batch/multi commands will return an error, which will
                 // close the connection to throw away its data and signal the server about the
@@ -166,6 +166,6 @@ impl<'a> SingleCommand<'a> {
             }
         }
 
-        bail!(ErrorKind::Connection("Timeout".to_string()))
+        bail!(ErrorKind::Connection("Timeout - deadline reached".to_string()))
     }
 }

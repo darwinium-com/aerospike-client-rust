@@ -124,7 +124,7 @@ impl<'a> Command for ReadCommand<'a> {
             .read_buffer(buffer::MSG_TOTAL_HEADER_SIZE as usize)
             .await
         {
-            warn!("Parse result error: {}", err);
+            warn!("Parse header error: {}", err);
             bail!(err);
         }
 
@@ -141,7 +141,7 @@ impl<'a> Command for ReadCommand<'a> {
         // Read remaining message bytes
         if receive_size > 0 {
             if let Err(err) = conn.read_buffer(receive_size).await {
-                warn!("Parse result error: {}", err);
+                warn!("Parse message error: {}", err);
                 bail!(err);
             }
         }

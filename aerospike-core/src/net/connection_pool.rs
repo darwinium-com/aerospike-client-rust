@@ -82,7 +82,7 @@ impl Queue {
 
             let Ok(Ok(new_conn)) = new_conn else {
                 bail!(ErrorKind::Connection(
-                    "Could not open network connection".to_string()
+                    "Could not open pooled network connection".to_string()
                 ));
             };
 

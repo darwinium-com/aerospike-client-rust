@@ -89,7 +89,7 @@ impl<'a> BatchReadCommand<'a> {
             if let Some(max_retries) = base_policy.max_retries() {
                 if iterations > max_retries + 1 {
                     bail!(ErrorKind::Connection(format!(
-                        "Timeout after {} tries",
+                        "Timeout - batch after {} tries",
                         iterations
                     )));
                 }
@@ -103,14 +103,14 @@ impl<'a> BatchReadCommand<'a> {
             // check for command timeout
             if let Some(deadline) = deadline {
                 if Instant::now() > deadline {
-                    bail!(ErrorKind::Connection("Timeout".to_string()));
+                    bail!(ErrorKind::Connection("Timeout - batch deadline".to_string()));
                 }
             }
         }
     }
 
     async fn request_group(batch_reads: &mut [(BatchRead<'a>, usize)], policy: &BatchPolicy, node: Arc<Node>, deadline: Option<Instant>) -> Result<bool> {
-        let mut conn = match commands::single_command::try_with_timeout(deadline, node.get_connection()).await {
+        let mut conn = match commands::single_command::try_with_timeout(deadline, node.get_connection(), "Timeout - request group get connection").await {
             Ok(conn) => conn,
             Err(err) => {
                 warn!("Node {}: {}", node, err);
@@ -168,7 +168,7 @@ async fn send_and_parse(
     deadline: Option<Instant>,
 ) -> Result<Option<Vec<Option<Record>>>> {
     // Send command.
-    if let Err(err) = commands::single_command::try_with_timeout(deadline, conn.flush()).await {
+    if let Err(err) = commands::single_command::try_with_timeout(deadline, conn.flush(), "Timeout - send and parse flush").await {
         // IO errors are considered temporary anomalies. Retry.
         // Close socket to flush out possible garbage. Do not put back in pool.
         conn.invalidate();
@@ -179,7 +179,7 @@ async fn send_and_parse(
     let mut records: Vec<Option<Record>> = (0..record_count).map(|_| None).collect();
 
     // Parse results.
-    if let Err(err) = commands::single_command::try_with_timeout(deadline, parse_result(&mut records, &mut conn)).await {
+    if let Err(err) = commands::single_command::try_with_timeout(deadline, parse_result(&mut records, &mut conn), "Timeout - send and parse result").await {
         // close the connection
         // cancelling/closing the batch/multi commands will return an error, which will
         // close the connection to throw away its data and signal the server about the
